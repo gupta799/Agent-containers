@@ -1,0 +1,53 @@
+# sandbox.yaml — example configuration for agent-sandbox
+#
+# This file lives at your project root (next to pyproject.toml / package.json).
+# Load it with: SandboxConfig.from_yaml("sandbox.yaml")
+#
+# Built-in profiles (weakest → strongest isolation):
+#   locked      — no network, no writes outside /tmp
+#   test-only   — pypi/npm/crates.io + writable .agent_out/   ← default
+#   dev         — broad outbound HTTPS + writable workspace
+#   unrestricted — everything open (local dev only, never CI)
+
+profile: test-only          # built-in base
+
+# All fields under `extends` are merged ON TOP of the profile above.
+# Omit the block entirely to use pure profile defaults.
+extends:
+  network:
+    allow:
+      - pypi.org:443        # already included in test-only, shown for clarity
+      - custom-registry.internal:443
+
+  resources:
+    mem_mb: 8192            # override one field; rest come from the profile
+
+  workspace:
+    src: .                  # host path (relative to this file) → workspace root
+    writable:
+      - .agent_out/         # agent writes here; synced back on exit
+      - /tmp
+
+workspace:                  # top-level workspace key (alternative to extends.workspace)
+  src: .
+  writable:
+    - .agent_out/
+    - /tmp
+  sync_on_exit: true
+
+secrets:
+  deny_all: true            # strip all env secrets from container
+  except: []                # e.g. ["GITHUB_TOKEN"] to pass through selectively
+
+audit:
+  enabled: true
+  log_reads: false          # high volume — enable only when debugging
+  log_writes: true
+  log_exec: true
+  sink: stderr              # 'stderr' or 'file://.agent_out/audit.jsonl'
+
+backend:
+  kind: docker              # 'docker' | 'gvisor' | 'noop'
+  image: python:3.12-slim
+  pull_policy: if-not-present
+  # runtime: runsc          # uncomment for gVisor (Week-2)
